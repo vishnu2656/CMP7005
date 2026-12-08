@@ -381,3 +381,176 @@ elif section == "Interactive Visualisation":
         "They should not be interpreted as causal effects or "
         "individual patient risk estimates."
     )
+    st.divider()
+    st.subheader("Clinical Measurement Comparisons")
+
+    st.write(
+        "Compare numerical measurements between patients "
+        "with and without hypertension."
+    )
+
+    measurements = {
+        'Age (years)': 'Age',
+        'BMI (kg/m²)': 'BMI',
+        'Waist Circumference (cm)': 'Waist_Circumference_cm',
+        'Sleep Duration (hours)': 'Sleep_Hours',
+        'Creatinine (mg/dL)': 'Creatinine_mg_dL',
+        'Fasting Glucose (mg/dL)': 'Fasting_Glucose_mg_dL',
+        'Cholesterol (mg/dL)': 'Cholesterol_mg_dL'
+    }
+
+    measurement = st.selectbox(
+        "Select a measurement",
+        list(measurements.keys())
+    )
+
+    measure_col = measurements[measurement]
+
+    fig_box = px.box(
+        filtered,
+        x='Hypertension',
+        y=measure_col,
+        color='Hypertension',
+        color_discrete_map={
+            'No': colors[0],
+            'Yes': colors[1]
+        },
+        category_orders={'Hypertension': ['No', 'Yes']},
+        title=f'{measurement} by Hypertension Status',
+        labels={
+            measure_col: measurement,
+            'Hypertension': 'Hypertension Status'
+        }
+    )
+
+    fig_box.update_layout(
+        showlegend=False,
+        height=450
+    )
+
+    st.plotly_chart(fig_box, width="stretch")
+
+    measure_summary = filtered.groupby('Hypertension')[
+        measure_col
+    ].agg(['count', 'mean', 'median', 'std']).round(2)
+
+    measure_summary.columns = [
+        'Patients', 'Mean', 'Median', 'Standard Deviation'
+    ]
+
+    st.dataframe(measure_summary, width="stretch")
+
+    st.caption(
+        "Boxplots show the median, variability and extreme "
+        "measurements within each patient group."
+    )
+
+    if filtered['Hypertension'].nunique() < 2:
+        st.warning(
+            "Only one hypertension status is represented "
+            "in the selected population."
+        )
+
+    st.caption(
+        "Some numerical measurements contain imputed values, "
+        "which may influence their distributions."
+    )
+    st.divider()
+    st.subheader("Combined Age and BMI Patterns")
+
+    st.write(
+        "Explore how hypertension prevalence varies across "
+        "combinations of age and BMI categories."
+    )
+
+    age_bmi = filtered.pivot_table(
+        index='Age_Group',
+        columns='BMI_Category',
+        values='Hypertension_Status',
+        aggfunc='mean',
+        observed=True
+    ) * 100
+
+    age_bmi = age_bmi.reindex(
+        index=selected_age,
+        columns=selected_bmi
+    )
+
+    age_bmi_counts = filtered.groupby(
+        ['Age_Group', 'BMI_Category'],
+        observed=True
+    ).size().unstack()
+
+    age_bmi_counts = age_bmi_counts.reindex(
+        index=selected_age,
+        columns=selected_bmi
+    ).fillna(0).astype(int)
+
+    fig_heat = px.imshow(
+        age_bmi,
+        text_auto='.1f',
+        color_continuous_scale='YlGn',
+        zmin=0,
+        zmax=100,
+        aspect='auto',
+        labels={
+            'x': 'BMI Category',
+            'y': 'Age Group',
+            'color': 'Prevalence (%)'
+        },
+        title='Hypertension Prevalence by Age and BMI'
+    )
+
+    fig_heat.update_traces(
+        customdata=age_bmi_counts.to_numpy(),
+        hovertemplate=(
+            'Age Group: %{y}<br>'
+            'BMI Category: %{x}<br>'
+            'Prevalence: %{z:.1f}%<br>'
+            'Patients: %{customdata}<extra></extra>'
+        )
+    )
+
+    fig_heat.update_layout(height=450)
+
+    st.plotly_chart(fig_heat, width="stretch")
+
+    with st.expander("View Patient Counts by Age and BMI"):
+        st.dataframe(age_bmi_counts, width="stretch")
+
+    small_groups = (
+        (age_bmi_counts > 0) & (age_bmi_counts < 30)
+    )
+
+    if small_groups.any().any():
+        st.warning(
+            "Some age and BMI combinations contain fewer "
+            "than 30 patients. Interpret these estimates cautiously."
+        )
+
+    st.caption(
+        "Blank cells represent combinations with no patients. "
+        "Prevalence values describe the selected population "
+        "and do not represent individual risk predictions."
+    )
+
+    st.divider()
+    st.subheader("Clinical Interpretation and Limitations")
+
+    st.write(
+        "The dashboard supports clinical education by identifying "
+        "population groups with higher observed hypertension prevalence. "
+        "It may support discussions about population health priorities."
+    )
+
+    st.write(
+        "The analysis is limited to the supplied dataset. "
+        "Missing value imputation, small subgroup sizes and "
+        "potential confounding factors may affect interpretation."
+    )
+
+    st.info(
+        "This application is intended for educational and "
+        "population-level exploration only. It must not replace "
+        "clinical assessment or professional medical judgement."
+    )
