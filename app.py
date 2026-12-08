@@ -204,6 +204,180 @@ elif section == "Interactive Visualisation":
     st.header("Interactive Hypertension Exploration")
 
     st.write(
-        "Explore hypertension prevalence and clinical "
-        "characteristics across selected patient groups."
+        "Select patient groups and explore how hypertension "
+        "prevalence varies across population characteristics."
+    )
+
+    st.sidebar.divider()
+    st.sidebar.subheader("Patient Filters")
+
+    age_options = ['18-29', '30-44', '45-59', '60+']
+    gender_options = sorted(df['Gender'].unique())
+    bmi_options = ['Underweight', 'Normal', 'Overweight', 'Obese']
+
+    selected_age = st.sidebar.multiselect(
+        "Age Group",
+        age_options,
+        default=age_options
+    )
+
+    selected_gender = st.sidebar.multiselect(
+        "Gender",
+        gender_options,
+        default=gender_options
+    )
+
+    selected_bmi = st.sidebar.multiselect(
+        "BMI Category",
+        bmi_options,
+        default=bmi_options
+    )
+
+    filtered = df[
+        df['Age_Group'].isin(selected_age) &
+        df['Gender'].isin(selected_gender) &
+        df['BMI_Category'].isin(selected_bmi)
+    ].copy()
+
+    if filtered.empty:
+        st.warning(
+            "No patients match the selected filters. "
+            "Please adjust your selection."
+        )
+        st.stop()
+
+    total = len(filtered)
+    cases = filtered['Hypertension_Status'].sum()
+    prevalence = filtered['Hypertension_Status'].mean() * 100
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    c1.metric("Selected Patients", f"{total:,}")
+    c2.metric("Hypertensive Patients", f"{cases:,}")
+    c3.metric("Hypertension Prevalence", f"{prevalence:.1f}%")
+    c4.metric("Average Age", f"{filtered['Age'].mean():.1f} years")
+
+    st.caption(
+        f"Displaying {total:,} of {len(df):,} patient records."
+    )
+
+    if total < 30:
+        st.warning(
+            "The selected population contains fewer than 30 patients. "
+            "Interpret prevalence estimates cautiously."
+        )
+
+    st.divider()
+    st.subheader("Explore Hypertension Prevalence")
+
+    variables = {
+        'Age Group': 'Age_Group',
+        'Gender': 'Gender',
+        'BMI Category': 'BMI_Category',
+        'Salt Intake': 'Salt_Intake',
+        'Physical Activity': 'Physical_Activity',
+        'Stress Level': 'Stress_Level',
+        'Alcohol Consumption': 'Alcohol_Consumption',
+        'Smoking Status': 'Smoking_Status',
+        'Family History': 'Family_History_HTN'
+    }
+
+    selected_variable = st.selectbox(
+        "Select a characteristic to explore",
+        list(variables.keys())
+    )
+
+    column = variables[selected_variable]
+
+    summary = filtered.groupby(column, observed=True)[
+        'Hypertension_Status'
+    ].agg(['count', 'sum', 'mean']).reset_index()
+
+    summary.columns = [
+        'Group', 'Patients', 'Hypertensive Patients', 'Prevalence'
+    ]
+
+    summary['Prevalence'] = (
+        summary['Prevalence'] * 100
+    ).round(2)
+
+    group_order = {
+        'Age_Group': age_options,
+        'BMI_Category': bmi_options,
+        'Salt_Intake': ['Low', 'Normal', 'High', 'Very High', 'Unknown'],
+        'Physical_Activity': ['Active', 'Moderate', 'Light', 'Sedentary'],
+        'Stress_Level': ['Low', 'Moderate', 'High', 'Very High', 'Unknown'],
+        'Alcohol_Consumption': ['Occasional', 'Moderate', 'Heavy', 'Unknown'],
+        'Smoking_Status': ['Never', 'Former', 'Current']
+    }
+
+    if column in group_order:
+        summary['Group'] = pd.Categorical(
+            summary['Group'],
+            categories=group_order[column],
+            ordered=True
+        )
+
+        summary = summary.sort_values('Group')
+
+    fig = px.bar(
+        summary,
+        x='Group',
+        y='Prevalence',
+        text='Prevalence',
+        hover_data=['Patients', 'Hypertensive Patients'],
+        title=f'Hypertension Prevalence by {selected_variable}',
+        color_discrete_sequence=[colors[0]]
+    )
+
+    fig.update_traces(
+        texttemplate='%{text:.1f}%',
+        textposition='outside'
+    )
+
+    fig.add_hline(
+        y=df['Hypertension_Status'].mean() * 100,
+        line_dash='dash',
+        line_color='#C58B52',
+        annotation_text='Overall population prevalence'
+    )
+
+    fig.update_layout(
+        xaxis_title=selected_variable,
+        yaxis_title='Hypertension Prevalence (%)',
+        yaxis_range=[0, 110],
+        height=450
+    )
+
+    st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("Patient Group Summary")
+
+    st.dataframe(
+        summary,
+        hide_index=True,
+        use_container_width=True,
+        column_config={
+            'Prevalence': st.column_config.NumberColumn(
+                'Prevalence (%)',
+                format='%.2f'
+            )
+        }
+    )
+
+    if (summary['Patients'] < 30).any():
+        st.warning(
+            "Some groups contain fewer than 30 patients. "
+            "Their prevalence estimates may be unstable."
+        )
+
+    st.caption(
+        "The dashed line represents hypertension prevalence "
+        "in the complete dataset before filtering."
+    )
+
+    st.info(
+        "Differences between groups represent observed associations. "
+        "They should not be interpreted as causal effects or "
+        "individual patient risk estimates."
     )
